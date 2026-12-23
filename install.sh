@@ -704,19 +704,6 @@ install_libadwaita_override() {
     return 1
   fi
 
-  local theme_variant_dir
-  local gtk3_candidate
-  theme_variant_dir="$(dirname "$candidate")"
-  gtk3_candidate="$theme_variant_dir/gtk-3.0"
-
-  if [ ! -f "$gtk3_candidate/libadwaita.css" ] ||
-     [ ! -f "$gtk3_candidate/libadwaita-tweaks.css" ]; then
-    gum_or_echo "${RED}✗ libadwaita GTK3 compatibility files are missing.${NC}"
-    gum_or_echo "Expected: $gtk3_candidate/libadwaita.css"
-    gum_or_echo "Expected: $gtk3_candidate/libadwaita-tweaks.css"
-    return 1
-  fi
-
   # Backup existing gtk-4.0 config
   if [ -f "$GTK4_CONFIG_DIR/gtk.css" ]; then
     backup_existing "$GTK4_CONFIG_DIR/gtk.css"
@@ -725,9 +712,6 @@ install_libadwaita_override() {
   gum_spin_run "Installing libadwaita override to $GTK4_CONFIG_DIR..." "
     set -e
     mkdir -p \"$GTK4_CONFIG_DIR\"
-    mkdir -p \"$HOME/.config/gtk-3.0\"
-    cp \"$gtk3_candidate/libadwaita.css\" \"$HOME/.config/gtk-3.0/libadwaita.css\"
-    cp \"$gtk3_candidate/libadwaita-tweaks.css\" \"$HOME/.config/gtk-3.0/libadwaita-tweaks.css\"
     rm -f \"$GTK4_CONFIG_DIR/gtk.css\" \"$GTK4_CONFIG_DIR/gtk-dark.css\" \"$GTK4_CONFIG_DIR/gtk-Light.css\" \"$GTK4_CONFIG_DIR/gtk-Dark.css\" 2>/dev/null || true
     rm -f \"$GTK4_CONFIG_DIR/libadwaita.css\" \"$GTK4_CONFIG_DIR/libadwaita-tweaks.css\" 2>/dev/null || true
     rm -rf \"$GTK4_CONFIG_DIR/assets\" \"$GTK4_CONFIG_DIR/windows-assets\" 2>/dev/null || true
