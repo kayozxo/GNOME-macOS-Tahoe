@@ -37,6 +37,7 @@ APP_LAUNCHER="kayozxo/ulauncher-liquid-glass"
 TMP_ZIP_AL="ulauncher-liquid-glass.zip"
 SRC_DIR="$SCRIPT_DIR/src"
 ADW_UPSTREAM_DIR="$SRC_DIR/core/gtk-3.0/adw-upstream"
+ADW_UPSTREAM_URL="https://github.com/lassekongo83/adw-gtk3.git"
 
 AVAILABLE_COLORS=(blue green purple pink orange red teal indigo rose emerald violet amber cyan lime sky slate)
 
@@ -286,16 +287,44 @@ check_submodules_and_compile_scss() {
   # -------------------------------------------------------------
   if git -C "$SCRIPT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     gum_or_echo "${CYAN}🔄 Syncing Git submodules...${NC}"
-    if ! git -C "$SCRIPT_DIR" submodule update --init --recursive; then
-      gum_or_echo "${RED}✗ Failed to initialize or update Git submodules.${NC}"
+    git -C "$SCRIPT_DIR" submodule sync --recursive >/dev/null 2>&1 || true
+    git -C "$SCRIPT_DIR" submodule update --init --recursive --force --checkout >/dev/null 2>&1 || true
+  fi
+
+  if [ ! -f "$ADW_UPSTREAM_DIR/src/sass/gtk.scss" ] ||
+     [ ! -f "$ADW_UPSTREAM_DIR/src/sass/gtk-dark.scss" ] ||
+     [ ! -f "$ADW_UPSTREAM_DIR/src/theme-light/gtk4/libadwaita.css" ] ||
+     [ ! -f "$ADW_UPSTREAM_DIR/src/sass/gtk4/libadwaita-tweaks.scss" ] ||
+     [ ! -d "$ADW_UPSTREAM_DIR/src/assets" ]; then
+    gum_or_echo "${CYAN}📥 adw-gtk3 is missing or incomplete; downloading it directly...${NC}"
+
+    if ! command -v git >/dev/null 2>&1; then
+      gum_or_echo "${RED}✗ Git is required to download adw-gtk3.${NC}"
       return 1
     fi
-  else
-    if [ ! -d "$ADW_UPSTREAM_DIR" ] || [ -z "$(ls -A "$ADW_UPSTREAM_DIR" 2>/dev/null)" ]; then
-      gum_or_echo "${RED}✗ Submodule directory is empty or missing: $ADW_UPSTREAM_DIR${NC}"
-      gum_or_echo "${RED}Source archive downloaded without submodules. Please clone via git or populate adw-upstream manually.${NC}"
+
+    local adw_clone_dir="$TMP_DIR/adw-gtk3"
+    rm -rf "$adw_clone_dir"
+    if ! git clone --depth 1 "$ADW_UPSTREAM_URL" "$adw_clone_dir"; then
+      gum_or_echo "${RED}✗ Failed to download adw-gtk3.${NC}"
       return 1
     fi
+
+    mkdir -p "$ADW_UPSTREAM_DIR"
+    if ! cp -a "$adw_clone_dir/." "$ADW_UPSTREAM_DIR/"; then
+      gum_or_echo "${RED}✗ Failed to stage the downloaded adw-gtk3 sources.${NC}"
+      return 1
+    fi
+  fi
+
+  if [ ! -f "$ADW_UPSTREAM_DIR/src/sass/gtk.scss" ] ||
+     [ ! -f "$ADW_UPSTREAM_DIR/src/sass/gtk-dark.scss" ] ||
+     [ ! -f "$ADW_UPSTREAM_DIR/src/theme-light/gtk4/libadwaita.css" ] ||
+     [ ! -f "$ADW_UPSTREAM_DIR/src/sass/gtk4/libadwaita-tweaks.scss" ] ||
+     [ ! -d "$ADW_UPSTREAM_DIR/src/assets" ]; then
+    gum_or_echo "${RED}✗ adw-gtk3 is incomplete after download.${NC}"
+    gum_or_echo "${RED}Required upstream files are missing. Re-clone the repository or repair the submodule.${NC}"
+    return 1
   fi
 
   # Declare target directories
