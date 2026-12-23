@@ -492,6 +492,15 @@ check_submodules_and_compile_scss() {
     return 1
   fi
 
+  # GTK4 CSS imports these files through its sibling GTK3 directory.
+  for gtk3_dir in "$light_gtk3_dir" "$dark_gtk3_dir"; do
+    if ! cp "$adw_libadwaita_css" "$gtk3_dir/libadwaita.css" ||
+       ! cp "$SRC_DIR/core/gtk-3.0/libadwaita-tweaks.css" "$gtk3_dir/libadwaita-tweaks.css"; then
+      gum_or_echo "${RED}✗ Failed to stage libadwaita compatibility files in GTK3 directories.${NC}"
+      return 1
+    fi
+  done
+
   # -------------------------------------------------------------
   # GTK4 COMPILATION
   # -------------------------------------------------------------
@@ -505,6 +514,10 @@ check_submodules_and_compile_scss() {
     return 1
   fi
 
+  for gtk4_dir in "$light_gtk4_dir" "$dark_gtk4_dir"; do
+    rm -f "$gtk4_dir/libadwaita.css" "$gtk4_dir/libadwaita-tweaks.css"
+  done
+
   if ! gum_spin_run "Stage 2: Compiling SCSS -> gtk-4.0 CSS..." "
     set -e
     '$sass_bin' '$SRC_DIR/targets/Tahoe-Light-gtk4.scss' '$light_gtk4_dir/gtk.css'
@@ -517,29 +530,9 @@ check_submodules_and_compile_scss() {
   fi
 
   # -------------------------------------------------------------
-  # STAGE GTK4 LIBADWAITA CSS AND WHITESUR THUMBNAILS
+  # STAGE GTK4 ASSETS AND WHITESUR THUMBNAILS
   # -------------------------------------------------------------
-  gum_or_echo "${CYAN}📦 Staging GTK4 libadwaita.css and WhiteSur theme thumbnails...${NC}"
-
-  # GTK4 targets import libadwaita.css from the generated GTK3 core path.
-  if [ -f "$adw_libadwaita_css" ]; then
-    if ! cp "$adw_libadwaita_css" "$light_gtk4_dir/libadwaita.css" ||
-       ! cp "$adw_libadwaita_css" "$dark_gtk4_dir/libadwaita.css"; then
-      gum_or_echo "${RED}✗ Failed to stage libadwaita.css.${NC}"
-      return 1
-    fi
-  else
-    gum_or_echo "${YELLOW}⚠ libadwaita.css not found at $adw_libadwaita_css${NC}"
-    return 1
-  fi
-
-  if [ -f "$SRC_DIR/core/gtk-3.0/libadwaita-tweaks.css" ]; then
-    if ! cp "$SRC_DIR/core/gtk-3.0/libadwaita-tweaks.css" "$light_gtk4_dir/libadwaita-tweaks.css" ||
-       ! cp "$SRC_DIR/core/gtk-3.0/libadwaita-tweaks.css" "$dark_gtk4_dir/libadwaita-tweaks.css"; then
-      gum_or_echo "${RED}✗ Failed to stage libadwaita-tweaks.css.${NC}"
-      return 1
-    fi
-  fi
+  gum_or_echo "${CYAN}📦 Staging GTK4 assets and WhiteSur theme thumbnails...${NC}"
 
   mkdir -p "$light_gtk4_dir/assets" "$dark_gtk4_dir/assets"
   if [ -d "$adw_assets" ]; then
@@ -711,6 +704,19 @@ install_libadwaita_override() {
     return 1
   fi
 
+  local theme_variant_dir
+  local gtk3_candidate
+  theme_variant_dir="$(dirname "$candidate")"
+  gtk3_candidate="$theme_variant_dir/gtk-3.0"
+
+  if [ ! -f "$gtk3_candidate/libadwaita.css" ] ||
+     [ ! -f "$gtk3_candidate/libadwaita-tweaks.css" ]; then
+    gum_or_echo "${RED}✗ libadwaita GTK3 compatibility files are missing.${NC}"
+    gum_or_echo "Expected: $gtk3_candidate/libadwaita.css"
+    gum_or_echo "Expected: $gtk3_candidate/libadwaita-tweaks.css"
+    return 1
+  fi
+
   # Backup existing gtk-4.0 config
   if [ -f "$GTK4_CONFIG_DIR/gtk.css" ]; then
     backup_existing "$GTK4_CONFIG_DIR/gtk.css"
@@ -719,9 +725,16 @@ install_libadwaita_override() {
   gum_spin_run "Installing libadwaita override to $GTK4_CONFIG_DIR..." "
     set -e
     mkdir -p \"$GTK4_CONFIG_DIR\"
+    mkdir -p \"$HOME/.config/gtk-3.0\"
+    cp \"$gtk3_candidate/libadwaita.css\" \"$HOME/.config/gtk-3.0/libadwaita.css\"
+    cp \"$gtk3_candidate/libadwaita-tweaks.css\" \"$HOME/.config/gtk-3.0/libadwaita-tweaks.css\"
     rm -f \"$GTK4_CONFIG_DIR/gtk.css\" \"$GTK4_CONFIG_DIR/gtk-dark.css\" \"$GTK4_CONFIG_DIR/gtk-Light.css\" \"$GTK4_CONFIG_DIR/gtk-Dark.css\" 2>/dev/null || true
+    rm -f \"$GTK4_CONFIG_DIR/libadwaita.css\" \"$GTK4_CONFIG_DIR/libadwaita-tweaks.css\" 2>/dev/null || true
     rm -rf \"$GTK4_CONFIG_DIR/assets\" \"$GTK4_CONFIG_DIR/windows-assets\" 2>/dev/null || true
-    cp -a \"$candidate/\"* \"$GTK4_CONFIG_DIR/\"
+    cp \"$candidate/gtk.css\" \"$GTK4_CONFIG_DIR/gtk.css\"
+    cp \"$candidate/gtk-dark.css\" \"$GTK4_CONFIG_DIR/gtk-dark.css\"
+    if [ -d \"$candidate/assets\" ]; then cp -a \"$candidate/assets\" \"$GTK4_CONFIG_DIR/assets\"; fi
+    if [ -d \"$candidate/windows-assets\" ]; then cp -a \"$candidate/windows-assets\" \"$GTK4_CONFIG_DIR/windows-assets\"; fi
   "
   gum_or_echo "✅ Installed libadwaita override from $candidate"
 }
