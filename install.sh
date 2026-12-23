@@ -36,6 +36,7 @@ TMP_DIR="$(mktemp -d -t tahoe-installer.XXXXXXXXXX)"
 APP_LAUNCHER="kayozxo/ulauncher-liquid-glass"
 TMP_ZIP_AL="ulauncher-liquid-glass.zip"
 SRC_DIR="$SCRIPT_DIR/src"
+ADW_UPSTREAM_DIR="$SRC_DIR/core/gtk-3.0/adw-upstream"
 
 AVAILABLE_COLORS=(blue green purple pink orange red teal indigo rose emerald violet amber cyan lime sky slate)
 
@@ -246,7 +247,10 @@ check_and_install_dart_sass() {
   fi
 }
 
-compile_scss_themes() {
+check_submodules_and_compile_scss() {
+  # -------------------------------------------------------------
+  # DART SASS CHECK & AUTO-INSTALLATION
+  # -------------------------------------------------------------
   local sass_bin
   sass_bin="$(command -v sass || true)"
 
@@ -261,33 +265,178 @@ compile_scss_themes() {
     return 1
   fi
 
-  if [ ! -f "$SRC_DIR/targets/Tahoe-Light-gtk4.scss" ] || [ ! -f "$SRC_DIR/targets/Tahoe-Dark-gtk4.scss" ]; then
-    gum_or_echo "${RED}✗ SCSS targets not found in $SRC_DIR/targets. Aborting operation.${NC}"
+  # -------------------------------------------------------------
+  # SUBMODULE INITIALIZATION & UPDATE
+  # -------------------------------------------------------------
+  if git -C "$SCRIPT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    gum_or_echo "${CYAN}🔄 Syncing Git submodules...${NC}"
+    if ! git -C "$SCRIPT_DIR" submodule update --init --recursive; then
+      gum_or_echo "${RED}✗ Failed to initialize or update Git submodules.${NC}"
+      return 1
+    fi
+  else
+    if [ ! -d "$ADW_UPSTREAM_DIR" ] || [ -z "$(ls -A "$ADW_UPSTREAM_DIR" 2>/dev/null)" ]; then
+      gum_or_echo "${RED}✗ Submodule directory is empty or missing: $ADW_UPSTREAM_DIR${NC}"
+      gum_or_echo "${RED}Source archive downloaded without submodules. Please clone via git or populate adw-upstream manually.${NC}"
+      return 1
+    fi
+  fi
+
+  # Declare target directories
+  local light_gtk3_dir="$GTK_DIR/Tahoe-Light/gtk-3.0"
+  local dark_gtk3_dir="$GTK_DIR/Tahoe-Dark/gtk-3.0"
+  local light_gtk4_dir="$GTK_DIR/Tahoe-Light/gtk-4.0"
+  local dark_gtk4_dir="$GTK_DIR/Tahoe-Dark/gtk-4.0"
+
+  # Declare upstream asset paths
+  local adw_libadwaita_css="$ADW_UPSTREAM_DIR/src/theme-light/gtk4/libadwaita.css"
+  local adw_thumb_light="$ADW_UPSTREAM_DIR/src/theme-light/thumbnail-light.png"
+  local adw_thumb_dark="$ADW_UPSTREAM_DIR/src/theme-dark/thumbnail-dark.png"
+  local adw_tweaks="$ADW_UPSTREAM_DIR/src/sass/gtk4/libadwaita-tweaks.scss"
+  local adw_assets="$ADW_UPSTREAM_DIR/src/assets"
+
+  if [ ! -f "$ADW_UPSTREAM_DIR/src/sass/gtk.scss" ] ||
+     [ ! -f "$ADW_UPSTREAM_DIR/src/sass/gtk-dark.scss" ] ||
+     [ ! -f "$adw_libadwaita_css" ]; then
+    gum_or_echo "${RED}✗ adw-gtk3 submodule is incomplete.${NC}"
+    gum_or_echo "${RED}Required upstream files are missing. Re-clone the repository or repair the submodule.${NC}"
     return 1
   fi
 
-  if ! mkdir -p "$GTK_DIR/Tahoe-Light/gtk-4.0" "$GTK_DIR/Tahoe-Dark/gtk-4.0"; then
+  # -------------------------------------------------------------
+  # GTK3 COMPILATION & ASSET STAGING
+  # -------------------------------------------------------------
+  if [ -f "$SRC_DIR/targets/Tahoe-Light-gtk3.scss" ] && [ -f "$SRC_DIR/targets/Tahoe-Dark-gtk3.scss" ]; then
+    gum_or_echo "${CYAN}🎨 Stage 1: Compiling SCSS for GTK3...${NC}"
+
+    mkdir -p "$light_gtk3_dir/assets" "$dark_gtk3_dir/assets"
+
+    # Compile GTK3 CSS
+    if ! "$sass_bin" --no-source-map "$SRC_DIR/targets/Tahoe-Light-gtk3.scss" "$light_gtk3_dir/gtk.css" ||
+       ! "$sass_bin" --no-source-map "$SRC_DIR/targets/Tahoe-Dark-gtk3.scss" "$dark_gtk3_dir/gtk.css"; then
+      gum_or_echo "${RED}✗ GTK3 SCSS compilation failed.${NC}"
+      return 1
+    fi
+
+    # Stage upstream assets to GTK3
+    if [ -d "$adw_assets" ]; then
+      if ! cp -r "$adw_assets/." "$light_gtk3_dir/assets/" ||
+         ! cp -r "$adw_assets/." "$dark_gtk3_dir/assets/"; then
+        gum_or_echo "${RED}✗ Failed to stage GTK3 upstream assets.${NC}"
+        return 1
+      fi
+    else
+      gum_or_echo "${RED}✗ adw-gtk3 assets directory is missing.${NC}"
+      return 1
+    fi
+
+    if [ -f "$adw_tweaks" ]; then
+      if ! "$sass_bin" --no-source-map "$adw_tweaks" "$light_gtk3_dir/libadwaita-tweaks.css" ||
+         ! "$sass_bin" --no-source-map "$adw_tweaks" "$dark_gtk3_dir/libadwaita-tweaks.css"; then
+        gum_or_echo "${RED}✗ Failed to compile libadwaita tweaks.${NC}"
+        return 1
+      fi
+    else
+      gum_or_echo "${RED}✗ libadwaita tweaks source is missing.${NC}"
+      return 1
+    fi
+
+    gum_or_echo "✅ GTK3 compiled and assets staged."
+  else
+    gum_or_echo "${RED}✗ GTK3 SCSS targets missing. Aborting operation.${NC}"
+    return 1
+  fi
+
+  # Make upstream libadwaita CSS available to the GTK4 SCSS imports.
+  mkdir -p "$SRC_DIR/core/gtk-3.0"
+  if ! cp "$adw_libadwaita_css" "$SRC_DIR/core/gtk-3.0/libadwaita.css" ||
+     ! "$sass_bin" --no-source-map "$adw_tweaks" "$SRC_DIR/core/gtk-3.0/libadwaita-tweaks.css"; then
+    gum_or_echo "${RED}✗ Failed to stage libadwaita files for GTK4 compilation.${NC}"
+    return 1
+  fi
+
+  # -------------------------------------------------------------
+  # GTK4 COMPILATION
+  # -------------------------------------------------------------
+  if [ ! -f "$SRC_DIR/targets/Tahoe-Light-gtk4.scss" ] || [ ! -f "$SRC_DIR/targets/Tahoe-Dark-gtk4.scss" ]; then
+    gum_or_echo "${RED}✗ GTK4 SCSS targets not found in $SRC_DIR/targets. Aborting Stage 2.${NC}"
+    return 1
+  fi
+
+  if ! mkdir -p "$light_gtk4_dir" "$dark_gtk4_dir"; then
     gum_or_echo "${RED}✗ Failed to create gtk-4.0 directories.${NC}"
     return 1
   fi
 
-  if ! gum_spin_run "Compiling SCSS -> gtk-4.0 CSS..." "
+  if ! gum_spin_run "Stage 2: Compiling SCSS -> gtk-4.0 CSS..." "
     set -e
-    '$sass_bin' '$SRC_DIR/targets/Tahoe-Light-gtk4.scss' '$GTK_DIR/Tahoe-Light/gtk-4.0/gtk.css'
-    '$sass_bin' '$SRC_DIR/targets/Tahoe-Dark-gtk4.scss'  '$GTK_DIR/Tahoe-Dark/gtk-4.0/gtk.css'
-    cp '$GTK_DIR/Tahoe-Light/gtk-4.0/gtk.css' '$GTK_DIR/Tahoe-Light/gtk-4.0/gtk-dark.css'
-    cp '$GTK_DIR/Tahoe-Dark/gtk-4.0/gtk.css'  '$GTK_DIR/Tahoe-Dark/gtk-4.0/gtk-dark.css'
+    '$sass_bin' '$SRC_DIR/targets/Tahoe-Light-gtk4.scss' '$light_gtk4_dir/gtk.css'
+    '$sass_bin' '$SRC_DIR/targets/Tahoe-Dark-gtk4.scss'  '$dark_gtk4_dir/gtk.css'
+    cp '$light_gtk4_dir/gtk.css' '$light_gtk4_dir/gtk-dark.css'
+    cp '$dark_gtk4_dir/gtk.css'  '$dark_gtk4_dir/gtk-dark.css'
   "; then
-    gum_or_echo "${RED}✗ SCSS compilation failed. Aborting operation.${NC}"
+    gum_or_echo "${RED}✗ GTK4 SCSS compilation failed.${NC}"
     return 1
   fi
 
-  gum_or_echo "✅ SCSS compiled into gtk-4.0 folders."
+  # -------------------------------------------------------------
+  # COPY SHARED UPSTREAM ASSETS (Thumbnails & libadwaita.css)
+  # -------------------------------------------------------------
+  gum_or_echo "${CYAN}📦 Staging libadwaita.css & thumbnails from adw-upstream...${NC}"
+
+  # Copy libadwaita.css and assets to GTK3 and GTK4 folders
+  if [ -f "$adw_libadwaita_css" ]; then
+    if ! cp "$adw_libadwaita_css" "$light_gtk3_dir/libadwaita.css" ||
+       ! cp "$adw_libadwaita_css" "$dark_gtk3_dir/libadwaita.css" ||
+       ! cp "$adw_libadwaita_css" "$light_gtk4_dir/libadwaita.css" ||
+       ! cp "$adw_libadwaita_css" "$dark_gtk4_dir/libadwaita.css"; then
+      gum_or_echo "${RED}✗ Failed to stage libadwaita.css.${NC}"
+      return 1
+    fi
+  else
+    gum_or_echo "${YELLOW}⚠ libadwaita.css not found at $adw_libadwaita_css${NC}"
+    return 1
+  fi
+
+  if [ -f "$SRC_DIR/core/gtk-3.0/libadwaita-tweaks.css" ]; then
+    if ! cp "$SRC_DIR/core/gtk-3.0/libadwaita-tweaks.css" "$light_gtk4_dir/libadwaita-tweaks.css" ||
+       ! cp "$SRC_DIR/core/gtk-3.0/libadwaita-tweaks.css" "$dark_gtk4_dir/libadwaita-tweaks.css"; then
+      gum_or_echo "${RED}✗ Failed to stage libadwaita-tweaks.css.${NC}"
+      return 1
+    fi
+  fi
+
+  mkdir -p "$light_gtk4_dir/assets" "$dark_gtk4_dir/assets"
+  if [ -d "$adw_assets" ]; then
+    if ! cp -r "$adw_assets/." "$light_gtk4_dir/assets/" ||
+       ! cp -r "$adw_assets/." "$dark_gtk4_dir/assets/"; then
+      gum_or_echo "${RED}✗ Failed to stage GTK4 upstream assets.${NC}"
+      return 1
+    fi
+  fi
+
+  # Copy thumbnail-light.png -> Tahoe-Light
+  if [ -f "$adw_thumb_light" ]; then
+    cp "$adw_thumb_light" "$light_gtk3_dir/thumbnail.png"
+    cp "$adw_thumb_light" "$GTK_DIR/Tahoe-Light/thumbnail.png"
+  else
+    gum_or_echo "${YELLOW}⚠ thumbnail-light.png not found at $adw_thumb_light${NC}"
+  fi
+
+  # Copy thumbnail-dark.png -> Tahoe-Dark
+  if [ -f "$adw_thumb_dark" ]; then
+    cp "$adw_thumb_dark" "$dark_gtk3_dir/thumbnail.png"
+    cp "$adw_thumb_dark" "$GTK_DIR/Tahoe-Dark/thumbnail.png"
+  else
+    gum_or_echo "${YELLOW}⚠ thumbnail-dark.png not found at $adw_thumb_dark${NC}"
+  fi
+
+  gum_or_echo "${GREEN}✅ All stages complete: Submodules updated, compiled, and all upstream assets staged successfully.${NC}"
   return 0
 }
 
 install_theme_copy() {
-  compile_scss_themes || return 1
+  check_submodules_and_compile_scss || return 1
   # args: src_dir dest_name
   local src="$1"
   local dest_name="$2"
@@ -330,6 +479,11 @@ install_base_themes() {
 generate_accent_variants_py() {
   # args: color (empty -> all)
   local color="$1"
+
+  if ! check_submodules_and_compile_scss; then
+    gum_or_echo "${RED}✗ Cannot generate accent variants because the base themes failed to compile.${NC}"
+    return 1
+  fi
 
   if [ ! -f "$SCRIPT_DIR/generate_accent_variants.py" ]; then
     gum_or_echo "${RED}Error: generate_accent_variants.py not found in $SCRIPT_DIR${NC}"
@@ -378,7 +532,7 @@ install_color_variants_from_gtkdir() {
 }
 
 install_libadwaita_override() {
-  compile_scss_themes || return 1
+  check_submodules_and_compile_scss || return 1
   # args: pref_mode(Light|Dark) specific_color(optional)
   local pref="$1"
   local specific="$2"

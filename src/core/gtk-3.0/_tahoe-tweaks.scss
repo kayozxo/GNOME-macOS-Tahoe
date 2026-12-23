@@ -1,0 +1,43 @@
+@use 'sass:color';
+@use 'adw-upstream/src/sass/colors-public' as *;
+
+headerbar button.titlebutton {
+  min-width: 12px;
+  min-height: 12px;
+  margin: 0 4px;
+  padding: 0;
+  border: none;
+  border-radius: 9999px;
+  box-shadow: none;
+  transition: background-color 100ms ease-out;
+
+  // kill any native icon so nothing can force the button bigger than min-width/height
+  color: transparent;
+  background-image: none;
+  -gtk-icon-size: 0;
+
+  image, label {
+    -gtk-icon-size: 0;
+    min-width: 0;
+    min-height: 0;
+    opacity: 0;
+  }
+}
+
+headerbar button.titlebutton.close     { background-color: #ff5f57; }
+headerbar button.titlebutton.minimize  { background-color: #febc2e; }
+headerbar button.titlebutton.maximize  { background-color: #28c840; }
+
+// slight dim/brighten on hover, no icon ever appears
+headerbar button.titlebutton.close:hover     { background-color: color.mix(#ff5f57, black, 85%); }
+headerbar button.titlebutton.minimize:hover  { background-color: color.mix(#febc2e, black, 85%); }
+headerbar button.titlebutton.maximize:hover  { background-color: color.mix(#28c840, black, 85%); }
+
+headerbar button.titlebutton.close:active     { background-color: color.mix(#ff5f57, black, 70%); }
+headerbar button.titlebutton.minimize:active  { background-color: color.mix(#febc2e, black, 70%); }
+headerbar button.titlebutton.maximize:active  { background-color: color.mix(#28c840, black, 70%); }
+
+// dimmed when window loses focus, same idea as adw-gtk3's own :backdrop handling
+headerbar button.titlebutton:backdrop {
+  opacity: 0.5;
+}

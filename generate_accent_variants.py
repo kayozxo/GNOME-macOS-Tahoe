@@ -88,6 +88,19 @@ class ColorGenerator:
         dark_variant = self.dark_theme.parent / f'Tahoe-Dark-{color_name.title()}'
         light_variant = self.light_theme.parent / f'Tahoe-Light-{color_name.title()}'
 
+        required_files = (
+            self.dark_theme / 'gtk-3.0' / 'gtk.css',
+            self.light_theme / 'gtk-3.0' / 'gtk.css',
+            self.dark_theme / 'gtk-4.0' / 'gtk.css',
+            self.light_theme / 'gtk-4.0' / 'gtk.css',
+        )
+        missing_files = [str(path) for path in required_files if not path.is_file()]
+        if missing_files:
+            raise RuntimeError(
+                "Base theme compilation is incomplete; missing required files:\n"
+                + "\n".join(missing_files)
+            )
+
         # Copy base themes
         self._copy_theme_directory(self.dark_theme, dark_variant)
         self._copy_theme_directory(self.light_theme, light_variant)

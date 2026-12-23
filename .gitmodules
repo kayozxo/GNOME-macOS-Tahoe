@@ -1,0 +1,3 @@
+[submodule "src/core/gtk-3.0/adw-upstream"]
+	path = src/core/gtk-3.0/adw-upstream
+	url = https://github.com/lassekongo83/adw-gtk3.git
