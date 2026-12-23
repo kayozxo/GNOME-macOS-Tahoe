@@ -1,6 +1,3 @@
-@use 'sass:color';
-@use 'adw-upstream/src/sass/colors-public' as *;
-
 headerbar button.titlebutton {
   min-width: 12px;
   min-height: 12px;
@@ -29,15 +26,15 @@ headerbar button.titlebutton.minimize  { background-color: #febc2e; }
 headerbar button.titlebutton.maximize  { background-color: #28c840; }
 
 // slight dim/brighten on hover, no icon ever appears
-headerbar button.titlebutton.close:hover     { background-color: color.mix(#ff5f57, black, 85%); }
-headerbar button.titlebutton.minimize:hover  { background-color: color.mix(#febc2e, black, 85%); }
-headerbar button.titlebutton.maximize:hover  { background-color: color.mix(#28c840, black, 85%); }
+headerbar button.titlebutton.close:hover     { background-color: mix(#ff5f57, black, 85%); }
+headerbar button.titlebutton.minimize:hover  { background-color: mix(#febc2e, black, 85%); }
+headerbar button.titlebutton.maximize:hover  { background-color: mix(#28c840, black, 85%); }
 
-headerbar button.titlebutton.close:active     { background-color: color.mix(#ff5f57, black, 70%); }
-headerbar button.titlebutton.minimize:active  { background-color: color.mix(#febc2e, black, 70%); }
-headerbar button.titlebutton.maximize:active  { background-color: color.mix(#28c840, black, 70%); }
+headerbar button.titlebutton.close:active     { background-color: mix(#ff5f57, black, 70%); }
+headerbar button.titlebutton.minimize:active  { background-color: mix(#febc2e, black, 70%); }
+headerbar button.titlebutton.maximize:active  { background-color: mix(#28c840, black, 70%); }
 
-// dimmed when window loses focus, same idea as adw-gtk3's own :backdrop handling
+// Dim the controls when the window loses focus.
 headerbar button.titlebutton:backdrop {
   opacity: 0.5;
 }

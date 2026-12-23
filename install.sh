@@ -38,6 +38,8 @@ TMP_ZIP_AL="ulauncher-liquid-glass.zip"
 SRC_DIR="$SCRIPT_DIR/src"
 ADW_UPSTREAM_DIR="$SRC_DIR/core/gtk-3.0/adw-upstream"
 ADW_UPSTREAM_URL="https://github.com/lassekongo83/adw-gtk3.git"
+WHITESUR_UPSTREAM_DIR="$SRC_DIR/core/gtk-3.0/whitesur-upstream"
+WHITESUR_UPSTREAM_URL="https://github.com/vinceliuice/WhiteSur-gtk-theme.git"
 
 AVAILABLE_COLORS=(blue green purple pink orange red teal indigo rose emerald violet amber cyan lime sky slate)
 
@@ -264,6 +266,40 @@ check_and_install_dart_sass() {
   fi
 }
 
+check_and_install_sassc() {
+  if command -v sassc &>/dev/null; then
+    return 0
+  fi
+
+  gum_or_echo "${YELLOW}SassC (sassc) not found (required to compile WhiteSur GTK3 styles).${NC}"
+  if ! gum_confirm_or_read "Install SassC now?"; then
+    gum_or_echo "${YELLOW}Skipping SassC install.${NC}"
+    return 1
+  fi
+
+  if command -v brew &>/dev/null; then
+    brew install sassc
+  elif command -v apt &>/dev/null; then
+    sudo apt update && sudo apt install -y sassc
+  elif command -v dnf &>/dev/null; then
+    sudo dnf install -y sassc
+  elif command -v pacman &>/dev/null; then
+    sudo pacman -S --noconfirm --needed sassc
+  elif command -v zypper &>/dev/null; then
+    sudo zypper install -y sassc
+  else
+    gum_or_echo "${RED}No known package manager — install SassC manually: https://github.com/sass/sassc${NC}"
+    return 1
+  fi
+
+  if command -v sassc &>/dev/null; then
+    return 0
+  fi
+
+  gum_or_echo "${RED}✗ SassC install attempted but the sassc command is still not available.${NC}"
+  return 1
+}
+
 check_submodules_and_compile_scss() {
   # -------------------------------------------------------------
   # DART SASS CHECK & AUTO-INSTALLATION
@@ -282,6 +318,12 @@ check_submodules_and_compile_scss() {
     return 1
   fi
 
+  if ! command -v sassc &>/dev/null; then
+    if ! check_and_install_sassc; then
+      return 1
+    fi
+  fi
+
   # -------------------------------------------------------------
   # SUBMODULE INITIALIZATION & UPDATE
   # -------------------------------------------------------------
@@ -291,12 +333,10 @@ check_submodules_and_compile_scss() {
     git -C "$SCRIPT_DIR" submodule update --init --recursive --force --checkout >/dev/null 2>&1 || true
   fi
 
-  if [ ! -f "$ADW_UPSTREAM_DIR/src/sass/gtk.scss" ] ||
-     [ ! -f "$ADW_UPSTREAM_DIR/src/sass/gtk-dark.scss" ] ||
-     [ ! -f "$ADW_UPSTREAM_DIR/src/theme-light/gtk4/libadwaita.css" ] ||
+  if [ ! -f "$ADW_UPSTREAM_DIR/src/theme-light/gtk4/libadwaita.css" ] ||
      [ ! -f "$ADW_UPSTREAM_DIR/src/sass/gtk4/libadwaita-tweaks.scss" ] ||
      [ ! -d "$ADW_UPSTREAM_DIR/src/assets" ]; then
-    gum_or_echo "${CYAN}📥 adw-gtk3 is missing or incomplete; downloading it directly...${NC}"
+    gum_or_echo "${CYAN}📥 adw-gtk3 GTK4 source is missing or incomplete; downloading it directly...${NC}"
 
     if ! command -v git >/dev/null 2>&1; then
       gum_or_echo "${RED}✗ Git is required to download adw-gtk3.${NC}"
@@ -317,13 +357,54 @@ check_submodules_and_compile_scss() {
     fi
   fi
 
-  if [ ! -f "$ADW_UPSTREAM_DIR/src/sass/gtk.scss" ] ||
-     [ ! -f "$ADW_UPSTREAM_DIR/src/sass/gtk-dark.scss" ] ||
-     [ ! -f "$ADW_UPSTREAM_DIR/src/theme-light/gtk4/libadwaita.css" ] ||
+  if [ ! -f "$ADW_UPSTREAM_DIR/src/theme-light/gtk4/libadwaita.css" ] ||
      [ ! -f "$ADW_UPSTREAM_DIR/src/sass/gtk4/libadwaita-tweaks.scss" ] ||
      [ ! -d "$ADW_UPSTREAM_DIR/src/assets" ]; then
-    gum_or_echo "${RED}✗ adw-gtk3 is incomplete after download.${NC}"
+    gum_or_echo "${RED}✗ adw-gtk3 GTK4 source is incomplete after download.${NC}"
     gum_or_echo "${RED}Required upstream files are missing. Re-clone the repository or repair the submodule.${NC}"
+    return 1
+  fi
+
+  if [ ! -f "$WHITESUR_UPSTREAM_DIR/src/main/gtk-3.0/gtk-Light.scss" ] ||
+     [ ! -f "$WHITESUR_UPSTREAM_DIR/src/main/gtk-3.0/gtk-Dark.scss" ] ||
+     [ ! -f "$WHITESUR_UPSTREAM_DIR/src/sass/_gtk-base.scss" ] ||
+     [ ! -f "$WHITESUR_UPSTREAM_DIR/src/sass/_theme-options.scss" ] ||
+     [ ! -f "$WHITESUR_UPSTREAM_DIR/COPYING" ] ||
+     [ ! -d "$WHITESUR_UPSTREAM_DIR/src/assets/gtk/common-assets/assets" ] ||
+     [ ! -d "$WHITESUR_UPSTREAM_DIR/src/assets/gtk/common-assets/sidebar-assets" ] ||
+     [ ! -d "$WHITESUR_UPSTREAM_DIR/src/assets/gtk/scalable" ] ||
+     [ ! -d "$WHITESUR_UPSTREAM_DIR/src/assets/gtk/windows-assets/titlebutton" ]; then
+    gum_or_echo "${CYAN}📥 WhiteSur GTK3 source is missing or incomplete; downloading it directly...${NC}"
+
+    if ! command -v git >/dev/null 2>&1; then
+      gum_or_echo "${RED}✗ Git is required to download WhiteSur GTK3 sources.${NC}"
+      return 1
+    fi
+
+    local whitesur_clone_dir="$TMP_DIR/WhiteSur-gtk-theme"
+    if ! git clone --depth 1 "$WHITESUR_UPSTREAM_URL" "$whitesur_clone_dir"; then
+      gum_or_echo "${RED}✗ Failed to download WhiteSur GTK3 sources.${NC}"
+      return 1
+    fi
+
+    mkdir -p "$WHITESUR_UPSTREAM_DIR"
+    if ! cp -a "$whitesur_clone_dir/." "$WHITESUR_UPSTREAM_DIR/"; then
+      gum_or_echo "${RED}✗ Failed to stage the downloaded WhiteSur GTK3 sources.${NC}"
+      return 1
+    fi
+  fi
+
+  if [ ! -f "$WHITESUR_UPSTREAM_DIR/src/main/gtk-3.0/gtk-Light.scss" ] ||
+     [ ! -f "$WHITESUR_UPSTREAM_DIR/src/main/gtk-3.0/gtk-Dark.scss" ] ||
+     [ ! -f "$WHITESUR_UPSTREAM_DIR/src/sass/_gtk-base.scss" ] ||
+     [ ! -f "$WHITESUR_UPSTREAM_DIR/src/sass/_theme-options.scss" ] ||
+     [ ! -f "$WHITESUR_UPSTREAM_DIR/COPYING" ] ||
+     [ ! -d "$WHITESUR_UPSTREAM_DIR/src/assets/gtk/common-assets/assets" ] ||
+     [ ! -d "$WHITESUR_UPSTREAM_DIR/src/assets/gtk/common-assets/sidebar-assets" ] ||
+     [ ! -d "$WHITESUR_UPSTREAM_DIR/src/assets/gtk/scalable" ] ||
+     [ ! -d "$WHITESUR_UPSTREAM_DIR/src/assets/gtk/windows-assets/titlebutton" ]; then
+    gum_or_echo "${RED}✗ WhiteSur GTK3 source is incomplete after download.${NC}"
+    gum_or_echo "${RED}Required upstream files are missing. Re-clone the repository or repair the downloaded source.${NC}"
     return 1
   fi
 
@@ -335,15 +416,16 @@ check_submodules_and_compile_scss() {
 
   # Declare upstream asset paths
   local adw_libadwaita_css="$ADW_UPSTREAM_DIR/src/theme-light/gtk4/libadwaita.css"
-  local adw_thumb_light="$ADW_UPSTREAM_DIR/src/theme-light/thumbnail-light.png"
-  local adw_thumb_dark="$ADW_UPSTREAM_DIR/src/theme-dark/thumbnail-dark.png"
+  local whitesur_gtk_assets="$WHITESUR_UPSTREAM_DIR/src/assets/gtk"
+  local whitesur_thumb_light="$whitesur_gtk_assets/thumbnails/thumbnail-Light.png"
+  local whitesur_thumb_dark="$whitesur_gtk_assets/thumbnails/thumbnail-Dark.png"
   local adw_tweaks="$ADW_UPSTREAM_DIR/src/sass/gtk4/libadwaita-tweaks.scss"
   local adw_assets="$ADW_UPSTREAM_DIR/src/assets"
 
-  if [ ! -f "$ADW_UPSTREAM_DIR/src/sass/gtk.scss" ] ||
-     [ ! -f "$ADW_UPSTREAM_DIR/src/sass/gtk-dark.scss" ] ||
-     [ ! -f "$adw_libadwaita_css" ]; then
-    gum_or_echo "${RED}✗ adw-gtk3 submodule is incomplete.${NC}"
+  if [ ! -f "$adw_libadwaita_css" ] ||
+     [ ! -f "$adw_tweaks" ] ||
+     [ ! -d "$adw_assets" ]; then
+    gum_or_echo "${RED}✗ adw-gtk3 GTK4 source is incomplete.${NC}"
     gum_or_echo "${RED}Required upstream files are missing. Re-clone the repository or repair the submodule.${NC}"
     return 1
   fi
@@ -352,41 +434,51 @@ check_submodules_and_compile_scss() {
   # GTK3 COMPILATION & ASSET STAGING
   # -------------------------------------------------------------
   if [ -f "$SRC_DIR/targets/Tahoe-Light-gtk3.scss" ] && [ -f "$SRC_DIR/targets/Tahoe-Dark-gtk3.scss" ]; then
-    gum_or_echo "${CYAN}🎨 Stage 1: Compiling SCSS for GTK3...${NC}"
+    gum_or_echo "${CYAN}🎨 Stage 1: Compiling WhiteSur-based GTK3 styles...${NC}"
 
-    mkdir -p "$light_gtk3_dir/assets" "$dark_gtk3_dir/assets"
+    local whitesur_sass_options="$TMP_DIR/whitesur-sass-options"
+    local gtk3_dir gtk3_css sanitized_css
+    mkdir -p "$whitesur_sass_options" "$light_gtk3_dir/assets" "$dark_gtk3_dir/assets"
+    cp "$WHITESUR_UPSTREAM_DIR/src/sass/_gtk-base.scss" "$whitesur_sass_options/gtk-base-temp.scss"
+    cp "$WHITESUR_UPSTREAM_DIR/src/sass/_theme-options.scss" "$whitesur_sass_options/theme-options-temp.scss"
 
-    # Compile GTK3 CSS
-    if ! "$sass_bin" --no-source-map "$SRC_DIR/targets/Tahoe-Light-gtk3.scss" "$light_gtk3_dir/gtk.css" ||
-       ! "$sass_bin" --no-source-map "$SRC_DIR/targets/Tahoe-Dark-gtk3.scss" "$dark_gtk3_dir/gtk.css"; then
-      gum_or_echo "${RED}✗ GTK3 SCSS compilation failed.${NC}"
+    if ! sassc -I "$whitesur_sass_options" "$SRC_DIR/targets/Tahoe-Light-gtk3.scss" "$light_gtk3_dir/gtk.css" ||
+       ! sassc -I "$whitesur_sass_options" "$SRC_DIR/targets/Tahoe-Dark-gtk3.scss" "$dark_gtk3_dir/gtk.css"; then
+      gum_or_echo "${RED}✗ WhiteSur-based GTK3 SassC compilation failed.${NC}"
       return 1
     fi
 
-    # Stage upstream assets to GTK3
-    if [ -d "$adw_assets" ]; then
-      if ! cp -r "$adw_assets/." "$light_gtk3_dir/assets/" ||
-         ! cp -r "$adw_assets/." "$dark_gtk3_dir/assets/"; then
-        gum_or_echo "${RED}✗ Failed to stage GTK3 upstream assets.${NC}"
+    # WhiteSur references a GTK image it does not ship; remove that document-page border image.
+    for gtk3_css in "$light_gtk3_dir/gtk.css" "$dark_gtk3_dir/gtk.css"; do
+      sanitized_css="${gtk3_css}.tmp"
+      if ! sed 's|border-image: url("assets/thumbnail-frame.png") 3 3 6 4;|border-image: none;|' "$gtk3_css" > "$sanitized_css" ||
+         grep -Fq 'thumbnail-frame.png' "$sanitized_css" ||
+         ! mv "$sanitized_css" "$gtk3_css"; then
+        rm -f -- "$sanitized_css"
+        gum_or_echo "${RED}✗ Failed to remove WhiteSur's missing GTK3 thumbnail-frame reference.${NC}"
         return 1
       fi
-    else
-      gum_or_echo "${RED}✗ adw-gtk3 assets directory is missing.${NC}"
+    done
+
+    if ! cp "$dark_gtk3_dir/gtk.css" "$light_gtk3_dir/gtk-dark.css" ||
+       ! cp "$dark_gtk3_dir/gtk.css" "$dark_gtk3_dir/gtk-dark.css"; then
+      gum_or_echo "${RED}✗ Failed to stage GTK3 dark-variant stylesheets.${NC}"
       return 1
     fi
 
-    if [ -f "$adw_tweaks" ]; then
-      if ! "$sass_bin" --no-source-map "$adw_tweaks" "$light_gtk3_dir/libadwaita-tweaks.css" ||
-         ! "$sass_bin" --no-source-map "$adw_tweaks" "$dark_gtk3_dir/libadwaita-tweaks.css"; then
-        gum_or_echo "${RED}✗ Failed to compile libadwaita tweaks.${NC}"
+    for gtk3_dir in "$light_gtk3_dir" "$dark_gtk3_dir"; do
+      if ! cp "$WHITESUR_UPSTREAM_DIR/COPYING" "$gtk3_dir/WhiteSur-COPYING" ||
+         ! cp -a "$whitesur_gtk_assets/common-assets/assets/." "$gtk3_dir/assets/" ||
+         ! cp -a "$whitesur_gtk_assets/common-assets/sidebar-assets/." "$gtk3_dir/assets/" ||
+         ! cp -a "$whitesur_gtk_assets/scalable" "$gtk3_dir/assets/" ||
+         ! mkdir -p "$gtk3_dir/windows-assets" ||
+         ! cp -a "$whitesur_gtk_assets/windows-assets/titlebutton/." "$gtk3_dir/windows-assets/"; then
+        gum_or_echo "${RED}✗ Failed to stage WhiteSur GTK3 assets.${NC}"
         return 1
       fi
-    else
-      gum_or_echo "${RED}✗ libadwaita tweaks source is missing.${NC}"
-      return 1
-    fi
+    done
 
-    gum_or_echo "✅ GTK3 compiled and assets staged."
+    gum_or_echo "✅ WhiteSur-based GTK3 compiled and assets staged."
   else
     gum_or_echo "${RED}✗ GTK3 SCSS targets missing. Aborting operation.${NC}"
     return 1
@@ -425,15 +517,13 @@ check_submodules_and_compile_scss() {
   fi
 
   # -------------------------------------------------------------
-  # COPY SHARED UPSTREAM ASSETS (Thumbnails & libadwaita.css)
+  # STAGE GTK4 LIBADWAITA CSS AND WHITESUR THUMBNAILS
   # -------------------------------------------------------------
-  gum_or_echo "${CYAN}📦 Staging libadwaita.css & thumbnails from adw-upstream...${NC}"
+  gum_or_echo "${CYAN}📦 Staging GTK4 libadwaita.css and WhiteSur theme thumbnails...${NC}"
 
-  # Copy libadwaita.css and assets to GTK3 and GTK4 folders
+  # GTK4 targets import libadwaita.css from the generated GTK3 core path.
   if [ -f "$adw_libadwaita_css" ]; then
-    if ! cp "$adw_libadwaita_css" "$light_gtk3_dir/libadwaita.css" ||
-       ! cp "$adw_libadwaita_css" "$dark_gtk3_dir/libadwaita.css" ||
-       ! cp "$adw_libadwaita_css" "$light_gtk4_dir/libadwaita.css" ||
+    if ! cp "$adw_libadwaita_css" "$light_gtk4_dir/libadwaita.css" ||
        ! cp "$adw_libadwaita_css" "$dark_gtk4_dir/libadwaita.css"; then
       gum_or_echo "${RED}✗ Failed to stage libadwaita.css.${NC}"
       return 1
@@ -460,23 +550,23 @@ check_submodules_and_compile_scss() {
     fi
   fi
 
-  # Copy thumbnail-light.png -> Tahoe-Light
-  if [ -f "$adw_thumb_light" ]; then
-    cp "$adw_thumb_light" "$light_gtk3_dir/thumbnail.png"
-    cp "$adw_thumb_light" "$GTK_DIR/Tahoe-Light/thumbnail.png"
+  # Copy WhiteSur light thumbnail -> Tahoe-Light
+  if [ -f "$whitesur_thumb_light" ]; then
+    cp "$whitesur_thumb_light" "$light_gtk3_dir/thumbnail.png"
+    cp "$whitesur_thumb_light" "$GTK_DIR/Tahoe-Light/thumbnail.png"
   else
-    gum_or_echo "${YELLOW}⚠ thumbnail-light.png not found at $adw_thumb_light${NC}"
+    gum_or_echo "${YELLOW}⚠ WhiteSur light thumbnail not found at $whitesur_thumb_light${NC}"
   fi
 
-  # Copy thumbnail-dark.png -> Tahoe-Dark
-  if [ -f "$adw_thumb_dark" ]; then
-    cp "$adw_thumb_dark" "$dark_gtk3_dir/thumbnail.png"
-    cp "$adw_thumb_dark" "$GTK_DIR/Tahoe-Dark/thumbnail.png"
+  # Copy WhiteSur dark thumbnail -> Tahoe-Dark
+  if [ -f "$whitesur_thumb_dark" ]; then
+    cp "$whitesur_thumb_dark" "$dark_gtk3_dir/thumbnail.png"
+    cp "$whitesur_thumb_dark" "$GTK_DIR/Tahoe-Dark/thumbnail.png"
   else
-    gum_or_echo "${YELLOW}⚠ thumbnail-dark.png not found at $adw_thumb_dark${NC}"
+    gum_or_echo "${YELLOW}⚠ WhiteSur dark thumbnail not found at $whitesur_thumb_dark${NC}"
   fi
 
-  gum_or_echo "${GREEN}✅ All stages complete: Submodules updated, compiled, and all upstream assets staged successfully.${NC}"
+  gum_or_echo "${GREEN}✅ All stages complete: Upstream sources checked, styles compiled, and assets staged successfully.${NC}"
   return 0
 }
 
