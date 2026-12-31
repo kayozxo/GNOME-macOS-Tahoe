@@ -30,21 +30,58 @@
 
 window {
   border-radius: 30px;
-  padding: 10px;
+  padding-bottom: 10px;
+  padding-right: 10px;
+  padding-left: 10px;
 }
 
 .maximized window {
   border-radius: 0px;
-  padding: 10px;
+  padding-bottom: 10px;
+  padding-right: 10px;
+  padding-left: 10px;
 }
 
 window.maximized {
   border-radius: 0px;
-  padding: 10px;
+  padding-bottom: 10px;
+  padding-right: 10px;
+  padding-left: 10px;
 }
 
 button {
   border-radius: 9999px;
+}
+
+/* App-specific top spacing for GTK4 content layouts */
+widget.sidebar-pane {
+  margin-top: 10px;
+}
+
+widget.content-pane revealer.top-bar {
+  margin-top: 10px;
+}
+
+toolbarview revealer.raised.top-bar > windowhandle box.vertical > headerbar {
+  margin-top: 10px;
+}
+
+navigation-view-page > toolbarview revealer.top-bar windowhandle headerbar > windowhandle {
+  margin-top: 10px;
+}
+
+widget > navigation-view-page > toolbarview > revealer > windowhandle > box > headerbar > windowhandle > box {
+  padding-top: 0px;
+  margin-top: 0px;
+}
+
+widget > multi-layout-view toolbarview windowhandle
+  > box.collapse-spacing.vertical
+  > widget
+  > headerbar
+  > windowhandle
+  > box {
+  margin-top: 10px;
 }
 
 /* More customizations */

@@ -5,6 +5,8 @@ build/
 dist/
 wheels/
 *.egg-info
+src/core/gtk-3.0/adw-upstream/
+src/core/gtk-3.0/whitesur-upstream/
 
 # Virtual environments
 .venv
